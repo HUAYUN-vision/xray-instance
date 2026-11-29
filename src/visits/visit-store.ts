@@ -61,8 +61,15 @@ export async function ackVisits(dir: string): Promise<void> {
 }
 
 /**
- * Points `log.access` at the tmpfs file. `error` and `loglevel` stay as they are.
- * Returns false when the file is already correct or does not exist yet.
+ * Xray matches `loglevel` and `logLevel` case-insensitively, and `none` disables
+ * every log, including access. `warning` keeps the access file and, with
+ * `error` left at `none`, still writes no error log.
+ */
+const ACCESS_LOG_LEVEL = 'warning';
+
+/**
+ * Points `log.access` at the tmpfs file and replaces a `none` log level.
+ * `error` is not changed. Returns false when the file is already correct or does not exist yet.
  */
 export async function ensureAccessLog(configPath: string, accessPath: string): Promise<boolean> {
   let raw: string;
@@ -74,12 +81,23 @@ export async function ensureAccessLog(configPath: string, accessPath: string): P
   }
   const config = JSON.parse(raw) as { log?: Record<string, unknown> };
   if (!config.log || typeof config.log !== 'object' || Array.isArray(config.log)) config.log = {};
-  if (config.log.access === accessPath) return false;
+  const levelOk = logLevel(config.log) !== 'none' && logLevel(config.log) !== '';
+  if (config.log.access === accessPath && levelOk) return false;
   config.log.access = accessPath;
+  if (!levelOk) {
+    if ('logLevel' in config.log) config.log.logLevel = ACCESS_LOG_LEVEL;
+    else config.log.loglevel = ACCESS_LOG_LEVEL;
+  }
   const tmp = `${configPath}.${process.pid}.tmp`;
   await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`);
   await rename(tmp, configPath);
   return true;
+}
+
+/** The level Xray will apply: an exact `logLevel` key wins over `loglevel`. */
+function logLevel(log: Record<string, unknown>): string {
+  const raw = 'logLevel' in log ? log.logLevel : log.loglevel;
+  return typeof raw === 'string' ? raw.toLowerCase() : '';
 }
 
 function canonical(snapshot: VisitSnapshot): string {

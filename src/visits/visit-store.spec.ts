@@ -66,11 +66,11 @@ describe('visit store', () => {
     expect(await pullVisits(dir)).toBe('');
   });
 
-  it('sets log.access and leaves error and loglevel alone', async () => {
+  it('sets the access path and turns loglevel none into warning', async () => {
     const config = path.join(dir, 'config.json');
     await writeFile(
       config,
-      `${JSON.stringify({ log: { access: 'none', error: 'none', loglevel: 'warning' }, inbounds: [] }, null, 2)}\n`,
+      `${JSON.stringify({ log: { access: 'none', error: 'none', loglevel: 'none' }, inbounds: [] }, null, 2)}\n`,
     );
     await expect(ensureAccessLog(config, '/dev/shm/xray-access.log')).resolves.toBe(true);
     const saved = JSON.parse(await readFile(config, 'utf8')) as {
@@ -82,6 +82,23 @@ describe('visit store', () => {
       loglevel: 'warning',
     });
     await expect(ensureAccessLog(config, '/dev/shm/xray-access.log')).resolves.toBe(false);
+
+    await writeFile(
+      config,
+      `${JSON.stringify({ log: { access: '/dev/shm/xray-access.log', error: 'none', loglevel: 'none' } })}\n`,
+    );
+    await expect(ensureAccessLog(config, '/dev/shm/xray-access.log')).resolves.toBe(true);
+    const lifted = JSON.parse(await readFile(config, 'utf8')) as { log: { loglevel: string } };
+    expect(lifted.log.loglevel).toBe('warning');
+
+    await writeFile(
+      config,
+      `${JSON.stringify({ log: { access: '/dev/shm/xray-access.log', error: 'none', logLevel: 'none' } })}\n`,
+    );
+    await expect(ensureAccessLog(config, '/dev/shm/xray-access.log')).resolves.toBe(true);
+    const exact = JSON.parse(await readFile(config, 'utf8')) as { log: { logLevel: string } };
+    expect(exact.log.logLevel).toBe('warning');
+
     await expect(
       ensureAccessLog(path.join(dir, 'missing.json'), '/dev/shm/xray-access.log'),
     ).resolves.toBe(false);

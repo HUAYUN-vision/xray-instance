@@ -29,7 +29,7 @@ if [ ! -f "$CONFIG_FILE" ]; then
   "log": {
     "access": "/dev/shm/xray-access.log",
     "error": "none",
-    "loglevel": "none"
+    "loglevel": "warning"
   },
   "api": {
     "tag": "api",

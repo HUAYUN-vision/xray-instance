@@ -18,7 +18,7 @@ bash ./init-short-id.sh
 bash ./init-server-name.sh
 bash ./init-keys.sh
 bash ./init-config.sh
-# Existing configs keep their error log and loglevel; only the access path is updated.
+# Existing configs keep error at none. loglevel none would disable the access log too.
 bash ./ensure-access-log.sh
 
 PRIVATE_KEY=$(tr -d '\n' < "$PRIVATE_KEY_FILE")
