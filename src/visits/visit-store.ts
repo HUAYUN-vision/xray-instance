@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { HitMap, VisitHit } from './visit-log';
+import type { AccessSlice, ClientIp, VisitHit } from './visit-log';
 
 /**
  * On-disk summary for one node (D26). `current.json` is the live buffer.
@@ -13,22 +13,27 @@ import type { HitMap, VisitHit } from './visit-log';
 export interface VisitSnapshot {
   batchId: string;
   entries: VisitHit[];
+  ips: ClientIp[];
 }
 
 const LOCK = 'lock';
 
-export async function addHits(dir: string, hits: HitMap): Promise<void> {
-  if (hits.size === 0) return;
+export async function addHits(dir: string, slice: AccessSlice): Promise<void> {
+  if (slice.hits.size === 0 && slice.ips.size === 0) return;
   await mkdir(dir, { recursive: true });
   await withLock(dir, async () => {
     const file = path.join(dir, 'current.json');
-    const snapshot = (await readSnapshot(file)) ?? { batchId: '', entries: [] };
-    for (const hit of hits.values()) {
+    const snapshot = (await readSnapshot(file)) ?? { batchId: '', entries: [], ips: [] };
+    for (const hit of slice.hits.values()) {
       const row = snapshot.entries.find(
         (entry) => entry.userKeyId === hit.userKeyId && entry.host === hit.host,
       );
       if (row) row.hits += hit.hits;
       else snapshot.entries.push({ ...hit });
+    }
+    for (const ip of slice.ips.values()) {
+      const known = snapshot.ips.some((row) => row.userKeyId === ip.userKeyId && row.ip === ip.ip);
+      if (!known) snapshot.ips.push({ ...ip });
     }
     await writeAtomic(file, canonical(snapshot));
   });
@@ -43,7 +48,7 @@ export async function pullVisits(dir: string): Promise<string> {
     if (await exists(pending)) return (await readFile(pending, 'utf8')).trim();
 
     const snapshot = await readSnapshot(current);
-    if (!snapshot || snapshot.entries.length === 0) {
+    if (!snapshot || (snapshot.entries.length === 0 && snapshot.ips.length === 0)) {
       await rm(current, { force: true });
       return '';
     }
@@ -106,7 +111,10 @@ function canonical(snapshot: VisitSnapshot): string {
       ? a.host.localeCompare(b.host)
       : a.userKeyId.localeCompare(b.userKeyId),
   );
-  return `${JSON.stringify({ batchId: snapshot.batchId, entries })}\n`;
+  const ips = [...snapshot.ips].sort((a, b) =>
+    a.userKeyId === b.userKeyId ? a.ip.localeCompare(b.ip) : a.userKeyId.localeCompare(b.userKeyId),
+  );
+  return `${JSON.stringify({ batchId: snapshot.batchId, entries, ips })}\n`;
 }
 
 async function readSnapshot(file: string): Promise<VisitSnapshot | null> {
@@ -118,10 +126,10 @@ async function readSnapshot(file: string): Promise<VisitSnapshot | null> {
     throw err;
   }
   const text = raw.trim();
-  if (!text) return { batchId: '', entries: [] };
+  if (!text) return { batchId: '', entries: [], ips: [] };
   const parsed: unknown = JSON.parse(text);
   if (!parsed || typeof parsed !== 'object') throw new Error(`bad visits file: ${file}`);
-  const rec = parsed as { batchId?: unknown; entries?: unknown };
+  const rec = parsed as { batchId?: unknown; entries?: unknown; ips?: unknown };
   if (typeof rec.batchId !== 'string' || !Array.isArray(rec.entries)) {
     throw new Error(`bad visits file: ${file}`);
   }
@@ -133,7 +141,16 @@ async function readSnapshot(file: string): Promise<VisitSnapshot | null> {
     if (typeof item.hits !== 'number' || !Number.isInteger(item.hits) || item.hits < 1) continue;
     entries.push({ userKeyId: item.userKeyId, host: item.host, hits: item.hits });
   }
-  return { batchId: rec.batchId, entries };
+  const ips: ClientIp[] = [];
+  if (Array.isArray(rec.ips)) {
+    for (const row of rec.ips) {
+      if (!row || typeof row !== 'object') continue;
+      const item = row as { userKeyId?: unknown; ip?: unknown };
+      if (typeof item.userKeyId !== 'string' || typeof item.ip !== 'string') continue;
+      ips.push({ userKeyId: item.userKeyId, ip: item.ip });
+    }
+  }
+  return { batchId: rec.batchId, entries, ips };
 }
 
 async function writeAtomic(file: string, body: string): Promise<void> {

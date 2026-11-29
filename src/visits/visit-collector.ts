@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const state: DrainState = { offset: await fileSize(LOG_PATH), partial: '' };
   for (;;) {
     try {
-      await drainAccessLog(LOG_PATH, state, (hits) => addHits(VISITS_DIR, hits));
+      await drainAccessLog(LOG_PATH, state, (slice) => addHits(VISITS_DIR, slice));
     } catch (err) {
       console.error(`visit-collector: ${err instanceof Error ? err.message : String(err)}`);
     }
