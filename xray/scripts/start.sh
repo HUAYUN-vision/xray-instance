@@ -18,6 +18,8 @@ bash ./init-short-id.sh
 bash ./init-server-name.sh
 bash ./init-keys.sh
 bash ./init-config.sh
+# Existing configs keep their error log and loglevel; only the access path is updated.
+bash ./ensure-access-log.sh
 
 PRIVATE_KEY=$(tr -d '\n' < "$PRIVATE_KEY_FILE")
 SHORT_ID=$(tr -d '\n' < "$SHORT_ID_FILE")
@@ -32,6 +34,10 @@ sed -e "s/\"XRAY_PORT\"/$XRAY_PORT/g" \
 
 xray -config $TMP_CONFIG &
 XRAY_PID=$!
+
+# Separate process: if the collector dies, Xray and the API keep running.
+# The log stays on tmpfs and is truncated by size, so a gap only loses visits.
+node /app/dist/visits/visit-collector.js &
 
 sleep 3
 

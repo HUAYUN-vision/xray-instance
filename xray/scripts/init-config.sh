@@ -27,7 +27,7 @@ if [ ! -f "$CONFIG_FILE" ]; then
     cat <<EOF > "$CONFIG_FILE"
 {
   "log": {
-    "access": "none",
+    "access": "/dev/shm/xray-access.log",
     "error": "none",
     "loglevel": "none"
   },
