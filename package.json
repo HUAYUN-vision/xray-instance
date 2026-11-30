@@ -3,7 +3,7 @@
   "version": "2.1.1",
   "description": "Xray Server instance powered HTTP API",
   "author": "passimx",
-  "private": false,
+  "private": true,
   "license": "MIT",
   "engines": {
     "node": ">=24.9"
