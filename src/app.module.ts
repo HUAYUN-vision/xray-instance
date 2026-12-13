@@ -18,7 +18,7 @@ import { HealthModule } from './modules/health/health.module';
           transport: config.isProduction
             ? undefined
             : { target: 'pino-pretty', options: { singleLine: true, colorize: true } },
-          autoLogging: { ignore: (req) => req.url?.includes('/health') ?? false },
+          autoLogging: false,
           redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]'],
         },
       }),
